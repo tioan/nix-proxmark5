@@ -1,6 +1,6 @@
-# The Proxmark5 BLE bridge (client/pm5_ble_bridge.py). The pm3 client's
-# native BLE transport (`pm3 -p ble:<MAC>`) is Linux-only (BlueZ); on macOS
-# this script talks to the BWM over BLE with bleak and hands the link to
+# The Proxmark5 BLE bridge (client/pm5_ble_bridge.py), a fallback for the
+# pm3 client's native BLE transport (CoreBluetooth on macOS, BlueZ on
+# Linux). It talks to the BWM over BLE with bleak and hands the link to
 # the client as a TCP port or a PTY:
 #   pm5-ble-bridge -n Proxmark5 --tcp 127.0.0.1:18888
 #   pm3 -p tcp:127.0.0.1:18888

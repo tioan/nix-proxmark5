@@ -1,5 +1,5 @@
 {
-  description = "Proxmark5 for Nix: the Proxmark3 client, firmware and flash scripts built for the PM5 (PLATFORM=PM5, BWM), and a BLE bridge for macOS";
+  description = "Proxmark5 for Nix: the Proxmark3 client, firmware and flash scripts built for the PM5 (PLATFORM=PM5, BWM), and a cross-platform BLE bridge";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
@@ -51,6 +51,11 @@
               # BlueZ linked in: the native BLE transport is there.
               ${pkgs.patchelf}/bin/patchelf --print-needed ${own.proxmark3-pm5}/bin/proxmark3 \
                 | grep -q libbluetooth
+            ''}
+            ${lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
+              # CoreBluetooth linked in: the native BLE transport is there.
+              ${pkgs.cctools}/bin/otool -L ${own.proxmark3-pm5}/bin/proxmark3 \
+                | grep -q CoreBluetooth.framework
             ''}
             touch $out
           '';
