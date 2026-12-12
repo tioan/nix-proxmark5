@@ -83,6 +83,12 @@
             grep -q legacy_script h3.out
             grep -q xdg_script h3.out
 
+            # Lua scripts get the state directory
+            mkdir -p h6/.local/share/proxmark3/luascripts
+            echo 'print("STATE=" .. core.sd())' > h6/.local/share/proxmark3/luascripts/state_dir.lua
+            HOME=$TMPDIR/h6 $pm3 -c "script run state_dir" > h6.out 2>&1
+            grep -q "STATE=$TMPDIR/h6/.local/state/proxmark3/" h6.out
+
             # --incognito writes and copies nothing
             mkdir -p h4/.proxmark3
             echo "secret-history-line" > h4/.proxmark3/history.txt

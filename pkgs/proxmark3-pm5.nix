@@ -30,7 +30,8 @@
 # is the only way. The patch moves preferences.json to $XDG_CONFIG_HOME/proxmark3,
 # history.txt and logs/ to $XDG_STATE_HOME/proxmark3, and searches
 # $XDG_DATA_HOME/proxmark3 (then the old ~/.proxmark3) for user luascripts,
-# lualibs, cmdscripts, dictionaries and resources. Preferences and history of
+# lualibs, cmdscripts, dictionaries and resources, and gives Lua scripts the
+# state directory as core.sd(). Preferences and history of
 # an existing ~/.proxmark3 are copied once. It is made against the pinned rev:
 # when `nix build` says a hunk failed after an update, redo it on the new rev.
 #

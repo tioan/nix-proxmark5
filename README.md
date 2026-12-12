@@ -50,7 +50,7 @@ A variable that is unset, empty or holds a relative path is ignored, and the def
 
 When you no longer need `~/.proxmark3/`, delete it. `history.txt` and the session logs can contain secrets, for example the password of a `pm5 bwm wifi on --pwd ...` command. `pm3 --incognito` writes and copies no history, log or preferences file.
 
-A few of the client's own Lua scripts (`lf_electra`, `lf_ht2_paxton`, `lf_t55xx_fix`, `lf_t55xx_multiwriter`) have `~/.proxmark3/logs/` written into them; the patch does not change that.
+Lua scripts get the state directory from the new `core.sd()`; the four bundled scripts that wrote to `~/.proxmark3/logs/` (`lf_electra`, `lf_ht2_paxton`, `lf_t55xx_fix`, `lf_t55xx_multiwriter`) use it. The patch is proposed upstream: [RfidResearchGroup/proxmark3#4108](https://github.com/RfidResearchGroup/proxmark3/issues/4108).
 
 ## Flash the PM5
 
