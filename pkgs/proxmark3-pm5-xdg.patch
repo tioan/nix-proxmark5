@@ -1,0 +1,437 @@
+--- a/client/src/cmdscript.c
++++ b/client/src/cmdscript.c
+@@ -246,12 +246,10 @@
+         set_python_path(scripts_path);
+     }
+ 
+-    const char *user_path = get_my_user_directory();
+-    if (user_path != NULL) {
+-        // from the $HOME/.proxmark3/pyscripts/ directory
+-        char scripts_path[strlen(user_path) + strlen(PM3_USER_DIRECTORY) + strlen(PYTHON_SCRIPTS_SUBDIR) + strlen(PYTHON_LIBRARIES_WILDCARD) + 1];
+-        strcpy(scripts_path, user_path);
+-        strcat(scripts_path, PM3_USER_DIRECTORY);
++    for (const char *const *user_dir = get_my_data_directories(); *user_dir != NULL; user_dir++) {
++        // from the $XDG_DATA_HOME/proxmark3/pyscripts/ directory, then the old $HOME/.proxmark3/
++        char scripts_path[strlen(*user_dir) + strlen(PYTHON_SCRIPTS_SUBDIR) + strlen(PYTHON_LIBRARIES_WILDCARD) + 1];
++        strcpy(scripts_path, *user_dir);
+         strcat(scripts_path, PYTHON_SCRIPTS_SUBDIR);
+         // strcat(scripts_path, PYTHON_LIBRARIES_WILDCARD);
+         set_python_path(scripts_path);
+--- a/client/src/fileutils.c
++++ b/client/src/fileutils.c
+@@ -4894,12 +4894,10 @@
+         strcat(script_directory_path, pm3dir);
+         filelist(script_directory_path, ext, false, true, 0, 0);
+     }
+-    // try pm3 dirs in user .proxmark3 (user mode)
+-    const char *user_path = get_my_user_directory();
+-    if (user_path != NULL) {
+-        char script_directory_path[strlen(user_path) + strlen(PM3_USER_DIRECTORY) + strlen(pm3dir) + 1];
+-        strcpy(script_directory_path, user_path);
+-        strcat(script_directory_path, PM3_USER_DIRECTORY);
++    // try pm3 dirs in the user data dir, then in the old .proxmark3 (user mode)
++    for (const char *const *user_dir = get_my_data_directories(); *user_dir != NULL; user_dir++) {
++        char script_directory_path[strlen(*user_dir) + strlen(pm3dir) + 1];
++        strcpy(script_directory_path, *user_dir);
+         strcat(script_directory_path, pm3dir);
+         filelist(script_directory_path, ext, false, false, 0, 0);
+     }
+@@ -4981,17 +4979,15 @@
+         }
+     }
+ 
+-    // try pm3 dirs in user .proxmark3 (user mode)
+-    PrintAndLogEx(DEBUG, "Searching user .proxmark3 paths");
+-    const char *user_path = get_my_user_directory();
+-    if (user_path != NULL) {
+-        char *path = calloc(strlen(user_path) + strlen(PM3_USER_DIRECTORY) + strlen(pm3dir) + strlen(filename) + 1, sizeof(char));
++    // try pm3 dirs in the user data dir, then in the old .proxmark3 (user mode)
++    PrintAndLogEx(DEBUG, "Searching user data paths");
++    for (const char *const *user_dir = get_my_data_directories(); *user_dir != NULL; user_dir++) {
++        char *path = calloc(strlen(*user_dir) + strlen(pm3dir) + strlen(filename) + 1, sizeof(char));
+         if (path == NULL) {
+             goto out;
+         }
+ 
+-        strcpy(path, user_path);
+-        strcat(path, PM3_USER_DIRECTORY);
++        strcpy(path, *user_dir);
+         strcat(path, pm3dir);
+         strcat(path, filename);
+ 
+--- a/client/src/pm3line_vocabulary.c
++++ b/client/src/pm3line_vocabulary.c
+@@ -156,7 +156,6 @@
+ static void vocab_add_scripts(const char *pm3dir, const char *ext, const vocabulary_t *script_run) {
+ 
+     const char *exec_path = get_my_executable_directory();
+-    const char *user_path = get_my_user_directory();
+ 
+     if (exec_path != NULL) {
+         char path[VOCAB_MAX_PATH] = {0};
+@@ -166,9 +165,9 @@
+         }
+     }
+ 
+-    if (user_path != NULL) {
++    for (const char *const *user_dir = get_my_data_directories(); *user_dir != NULL; user_dir++) {
+         char path[VOCAB_MAX_PATH] = {0};
+-        int n = snprintf(path, sizeof(path), "%s%s%s", user_path, PM3_USER_DIRECTORY, pm3dir);
++        int n = snprintf(path, sizeof(path), "%s%s", *user_dir, pm3dir);
+         if (n > 0 && (size_t)n < sizeof(path)) {
+             vocab_add_scripts_dir(path, "", ext, script_run);
+         }
+--- a/client/src/preferences.c
++++ b/client/src/preferences.c
+@@ -39,10 +39,10 @@
+ static int CmdHelp(const char *Cmd);
+ static int setCmdHelp(const char *Cmd);
+ 
+-static char *prefGetFilename(void) {
++static char *prefGetFilename(bool create_dir) {
+     char *path;
+ 
+-    if (searchHomeFilePath(&path, NULL, preferencesFilename, false) == PM3_SUCCESS)
++    if (searchHomeFilePath(&path, PM3_DIR_CONFIG, NULL, preferencesFilename, create_dir) == PM3_SUCCESS)
+         return path;
+     else
+         return str_dup(preferencesFilename);
+@@ -178,8 +178,11 @@
+     uint8_t dummyData = 0x00;
+     size_t dummyDL = 0x00;
+ 
++    // first start with the XDG paths: take over the preferences of the old ~/.proxmark3/
++    migrateHomeFile(PM3_DIR_CONFIG, preferencesFilename);
++
+     // to better control json cant find file error msg.
+-    char *fn = prefGetFilename();
++    char *fn = prefGetFilename(false);
+     if (fileExists(fn)) {
+         if (loadFileJSON(fn, &dummyData, sizeof(dummyData), &dummyDL, &preferences_load_callback) == PM3_SUCCESS) {
+             g_session.preferences_loaded = true;
+@@ -201,7 +204,7 @@
+     }
+     PrintAndLogEx(DEBUG, "Saving preferences...");
+ 
+-    char *fn = prefGetFilename();
++    char *fn = prefGetFilename(true);
+     int fn_len = strlen(fn) + 5; // .bak\0
+ 
+     char *backupFilename = (char *)calloc(fn_len, sizeof(uint8_t));
+@@ -1703,7 +1706,7 @@
+         return PM3_SUCCESS;
+     }
+     if (g_session.preferences_loaded) {
+-        char *fn = prefGetFilename();
++        char *fn = prefGetFilename(false);
+         PrintAndLogEx(NORMAL, "");
+         PrintAndLogEx(INFO, "Using "_YELLOW_("%s"), fn);
+         free(fn);
+--- a/client/src/proxmark3.c
++++ b/client/src/proxmark3.c
+@@ -512,7 +512,8 @@
+     if (g_session.incognito) {
+         PrintAndLogEx(INFO, "No history will be recorded");
+     } else {
+-        if (searchHomeFilePath(&g_session.history_path, NULL, PROXHISTORY, true) != PM3_SUCCESS) {
++        migrateHomeFile(PM3_DIR_STATE, PROXHISTORY);
++        if (searchHomeFilePath(&g_session.history_path, PM3_DIR_STATE, NULL, PROXHISTORY, true) != PM3_SUCCESS) {
+             g_session.history_path = NULL;
+             PrintAndLogEx(ERR, "No history will be recorded");
+         } else {
+@@ -820,6 +821,65 @@
+     }
+ }
+ 
++// XDG Base Directory layout: the client keeps its preferences under
++// $XDG_CONFIG_HOME/proxmark3/, history and logs under $XDG_STATE_HOME/proxmark3/
++// and user scripts, dictionaries and resources under $XDG_DATA_HOME/proxmark3/.
++// Unset, empty and relative variables are ignored. The old ~/.proxmark3/ stays
++// a read-only fallback for user scripts, dictionaries and resources.
++static char *my_config_directory = NULL;
++static char *my_state_directory = NULL;
++static char *my_data_directory = NULL;
++static char *my_legacy_directory = NULL;
++static const char *my_data_directories[3] = {NULL, NULL, NULL};
++const char *get_my_config_directory(void) {
++    return my_config_directory;
++}
++const char *get_my_state_directory(void) {
++    return my_state_directory;
++}
++const char *get_my_legacy_directory(void) {
++    return my_legacy_directory;
++}
++const char *const *get_my_data_directories(void) {
++    return my_data_directories;
++}
++static char *xdg_directory(const char *variable, const char *fallback) {
++    const char *root = getenv(variable);
++    const char *middle = "";
++    if ((root == NULL) || (root[0] != '/')) {
++        root = my_user_directory;
++        middle = fallback;
++    }
++    if (root == NULL) {
++        return NULL;
++    }
++    size_t n = strlen(root) + strlen(middle) + strlen(PATHSEP) + strlen("proxmark3") + strlen(PATHSEP) + 1;
++    char *dir = calloc(n, sizeof(char));
++    if (dir == NULL) {
++        return NULL;
++    }
++    snprintf(dir, n, "%s%s%sproxmark3%s", root, middle, PATHSEP, PATHSEP);
++    return dir;
++}
++static void set_my_xdg_directories(void) {
++    my_config_directory = xdg_directory("XDG_CONFIG_HOME", PATHSEP ".config");
++    my_state_directory = xdg_directory("XDG_STATE_HOME", PATHSEP ".local" PATHSEP "state");
++    my_data_directory = xdg_directory("XDG_DATA_HOME", PATHSEP ".local" PATHSEP "share");
++    if (my_user_directory != NULL) {
++        size_t n = strlen(my_user_directory) + strlen(PM3_USER_DIRECTORY) + 1;
++        my_legacy_directory = calloc(n, sizeof(char));
++        if (my_legacy_directory != NULL) {
++            snprintf(my_legacy_directory, n, "%s%s", my_user_directory, PM3_USER_DIRECTORY);
++        }
++    }
++    int i = 0;
++    if (my_data_directory != NULL) {
++        my_data_directories[i++] = my_data_directory;
++    }
++    if (my_legacy_directory != NULL) {
++        my_data_directories[i++] = my_legacy_directory;
++    }
++}
+ #ifndef LIBPM3
+ static void show_help(bool showFullHelp, char *exec_name) {
+ 
+@@ -1326,6 +1386,7 @@
+     // set global variables soon enough to get the log path
+     set_my_executable_path();
+     set_my_user_directory();
++    set_my_xdg_directories();
+ }
+ 
+ #ifndef LIBPM3
+--- a/client/src/proxmark3.h
++++ b/client/src/proxmark3.h
+@@ -64,6 +64,11 @@
+ const char *get_my_executable_path(void);
+ const char *get_my_executable_directory(void);
+ const char *get_my_user_directory(void);
++const char *get_my_config_directory(void);
++const char *get_my_state_directory(void);
++const char *get_my_legacy_directory(void);
++// NULL-terminated: the XDG data directory, then the old ~/.proxmark3/ as fallback
++const char *const *get_my_data_directories(void);
+ void pm3_init(void);
+ void main_loop(const char *script_cmds_file, char *script_cmd, bool stayInCommandLoop);
+ 
+--- a/client/src/scripting.c
++++ b/client/src/scripting.c
+@@ -1463,20 +1463,17 @@
+         strcat(libraries_path, LUA_LIBRARIES_WILDCARD);
+         setLuaPath(L, libraries_path);
+     }
+-    const char *user_path = get_my_user_directory();
+-    if (user_path != NULL) {
+-        // from the $HOME/.proxmark3/luascripts/ directory
+-        char scripts_path[strlen(user_path) + strlen(PM3_USER_DIRECTORY) + strlen(LUA_SCRIPTS_SUBDIR) + strlen(LUA_LIBRARIES_WILDCARD) + 1];
+-        strcpy(scripts_path, user_path);
+-        strcat(scripts_path, PM3_USER_DIRECTORY);
++    for (const char *const *user_dir = get_my_data_directories(); *user_dir != NULL; user_dir++) {
++        // from the $XDG_DATA_HOME/proxmark3/luascripts/ directory, then the old $HOME/.proxmark3/
++        char scripts_path[strlen(*user_dir) + strlen(LUA_SCRIPTS_SUBDIR) + strlen(LUA_LIBRARIES_WILDCARD) + 1];
++        strcpy(scripts_path, *user_dir);
+         strcat(scripts_path, LUA_SCRIPTS_SUBDIR);
+         strcat(scripts_path, LUA_LIBRARIES_WILDCARD);
+         setLuaPath(L, scripts_path);
+ 
+-        // from the $HOME/.proxmark3/lualib/ directory
+-        char libraries_path[strlen(user_path) + strlen(PM3_USER_DIRECTORY) + strlen(LUA_LIBRARIES_SUBDIR) + strlen(LUA_LIBRARIES_WILDCARD) + 1];
+-        strcpy(libraries_path, user_path);
+-        strcat(libraries_path, PM3_USER_DIRECTORY);
++        // from the lualibs/ directory next to it
++        char libraries_path[strlen(*user_dir) + strlen(LUA_LIBRARIES_SUBDIR) + strlen(LUA_LIBRARIES_WILDCARD) + 1];
++        strcpy(libraries_path, *user_dir);
+         strcat(libraries_path, LUA_LIBRARIES_SUBDIR);
+         strcat(libraries_path, LUA_LIBRARIES_WILDCARD);
+         setLuaPath(L, libraries_path);
+--- a/client/src/ui.c
++++ b/client/src/ui.c
+@@ -43,6 +43,8 @@
+ #endif
+ 
+ #include <time.h>
++#include <errno.h>
++#include <sys/stat.h>
+ #include "emojis.h"
+ #include "emojis_alt.h"
+ session_arg_t g_session;
+@@ -71,19 +73,46 @@
+ #endif
+ 
+ 
++// mkdir -p, directories created with mode 0700
++static int mkdir_p(const char *dir) {
++    char *tmp = str_dup(dir);
++    if (tmp == NULL) {
++        return -1;
++    }
++    for (char *p = tmp + 1; *p != '\0'; p++) {
++        if ((*p == '/') || (*p == '\\')) {
++            char c = *p;
++            *p = '\0';
++#ifdef _WIN32
++            _mkdir(tmp);
++#else
++            mkdir(tmp, 0700);
++#endif
++            *p = c;
++        }
++    }
++#ifdef _WIN32
++    int res = _mkdir(tmp);
++#else
++    int res = mkdir(tmp, 0700);
++#endif
++    free(tmp);
++    return ((res == 0) || (errno == EEXIST)) ? 0 : -1;
++}
++
+ // needed by flasher, so let's put it here instead of fileutils.c
+-int searchHomeFilePath(char **foundpath, const char *subdir, const char *filename, bool create_home) {
++int searchHomeFilePath(char **foundpath, user_dir_kind_t kind, const char *subdir, const char *filename, bool create_home) {
+     if (foundpath == NULL) {
+         return PM3_EINVARG;
+     }
+ 
+-    const char *user_path = get_my_user_directory();
++    const char *user_path = (kind == PM3_DIR_CONFIG) ? get_my_config_directory() : get_my_state_directory();
+     if (user_path == NULL) {
+         fprintf(stderr, "Could not retrieve $HOME from the environment\n");
+         return PM3_EFILE;
+     }
+ 
+-    size_t pathlen = strlen(user_path) + strlen(PM3_USER_DIRECTORY) + 1;
++    size_t pathlen = strlen(user_path) + 1;
+     char *path = calloc(pathlen, sizeof(char));
+     if (path == NULL) {
+         PrintAndLogEx(WARNING, "Failed to allocate memory");
+@@ -91,7 +120,6 @@
+     }
+ 
+     strcpy(path, user_path);
+-    strcat(path, PM3_USER_DIRECTORY);
+     int result;
+ 
+ #ifdef _WIN32
+@@ -111,7 +139,7 @@
+ 
+     if ((result != 0) && create_home) {
+ 
+-        if (MKDIR_CHK) {
++        if (mkdir_p(path) != 0) {
+             fprintf(stderr, "Could not create user directory %s\n", path);
+             free(path);
+             return PM3_EFILE;
+@@ -172,6 +200,72 @@
+     return PM3_SUCCESS;
+ }
+ 
++void migrateHomeFile(user_dir_kind_t kind, const char *filename) {
++    const char *legacy_dir = get_my_legacy_directory();
++    if ((legacy_dir == NULL) || (filename == NULL)) {
++        return;
++    }
++
++    char *dst = NULL;
++    if (searchHomeFilePath(&dst, kind, NULL, filename, false) != PM3_SUCCESS) {
++        return;
++    }
++
++    size_t n = strlen(legacy_dir) + strlen(filename) + 1;
++    char *src = calloc(n, sizeof(char));
++    if (src == NULL) {
++        free(dst);
++        return;
++    }
++    snprintf(src, n, "%s%s", legacy_dir, filename);
++
++    FILE *in = NULL;
++    FILE *out = NULL;
++    char *dst_dir = NULL;
++    char buf[4096];
++    size_t r;
++    bool ok = true;
++    if (fileExists(dst) || (fileExists(src) == false)) {
++        goto out;
++    }
++
++    // create the directory, then copy
++    if ((searchHomeFilePath(&dst_dir, kind, NULL, NULL, true) != PM3_SUCCESS) ||
++            ((in = fopen(src, "rb")) == NULL) ||
++            ((out = fopen(dst, "wb")) == NULL)) {
++        goto out;
++    }
++
++#ifndef _WIN32
++    // history and preferences can hold secrets
++    chmod(dst, 0600);
++#endif
++
++    while ((r = fread(buf, 1, sizeof(buf), in)) > 0) {
++        if (fwrite(buf, 1, r, out) != r) {
++            ok = false;
++            break;
++        }
++    }
++
++    if (ok && (ferror(in) == 0)) {
++        PrintAndLogEx(INFO, "Copied " _YELLOW_("%s") " to " _YELLOW_("%s") ", the old file stays", src, dst);
++    } else {
++        PrintAndLogEx(WARNING, "Could not copy " _YELLOW_("%s") " to " _YELLOW_("%s"), src, dst);
++    }
++
++out:
++    if (in != NULL) {
++        fclose(in);
++    }
++    if (out != NULL) {
++        fclose(out);
++    }
++    free(dst_dir);
++    free(src);
++    free(dst);
++}
++
+ void free_grabber(void) {
+     free(g_grabbed_output.ptr);
+     g_grabbed_output.ptr = NULL;
+@@ -436,7 +530,7 @@
+         timenow = gmtime(&now);
+         strftime(filename, sizeof(filename), PROXLOG, timenow);
+ 
+-        if (searchHomeFilePath(&my_logfile_path, LOGS_SUBDIR, filename, true) != PM3_SUCCESS) {
++        if (searchHomeFilePath(&my_logfile_path, PM3_DIR_STATE, LOGS_SUBDIR, filename, true) != PM3_SUCCESS) {
+ 
+             printf(_YELLOW_("[-]") " Logging disabled!\n");
+             my_logfile_path = NULL;
+--- a/client/src/ui.h
++++ b/client/src/ui.h
+@@ -99,7 +99,14 @@
+ void memcpy_filter_emoji(void *dest, size_t dest_size, const void *src, size_t n, emojiMode_t mode);
+ void free_grabber(void);
+ 
+-int searchHomeFilePath(char **foundpath, const char *subdir, const char *filename, bool create_home);
++// XDG place of a user file: config ($XDG_CONFIG_HOME/proxmark3/) or state ($XDG_STATE_HOME/proxmark3/)
++typedef enum {
++    PM3_DIR_CONFIG,
++    PM3_DIR_STATE,
++} user_dir_kind_t;
++int searchHomeFilePath(char **foundpath, user_dir_kind_t kind, const char *subdir, const char *filename, bool create_home);
++// Copy filename from the old ~/.proxmark3/ to its XDG place unless it is there already; the old file stays.
++void migrateHomeFile(user_dir_kind_t kind, const char *filename);
+ 
+ extern pthread_mutex_t g_print_lock;
+ 
