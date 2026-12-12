@@ -42,6 +42,15 @@ pm3 -c "hw version"                 # no client/firmware mismatch warning
 
 After the fullimage, `pm3-flash-fullimage` reconnects and also updates the FPGA (when its usercode differs from `fpga_pm5.bin`) and the BWM firmware (when it is an older release than `proxmark5_ble_wifi_module.bin`); `--no-fpga` and `--no-bwm` skip those steps. Charge the battery to at least 50 % (`hw status`) first. The fuel gauge's design capacity is set with `pm5 bwm setcap --cap 500`. See [Getting started with the PM5](https://github.com/RfidResearchGroup/proxmark3/blob/master/doc/md/PM5_Start_Here/Getting_Started_With_PM5.md).
 
+To update only the FPGA, by hand:
+
+```sh
+pm3 -c "pm5 fpga upgrade -f fpga_pm5"   # flash; -s loads into SRAM only, a power cycle reverts
+pm3 -c "hw version"                     # FPGA "Usercode... 0x… ( ok )"
+```
+
+`fpga_pm5.bin` and its `.sha512.txt` come from `share/proxmark3/resources`; the client refuses an image whose SHA-512 doesn't match. It reports `FPGA firmware upgrade successful ( … s )`. `hw version` marks the running usercode `ok`, `outdated` or `n/a` (no image to compare). Older clients called this `hw fpga config`; that command no longer exists.
+
 > [!WARNING]
 > Check the battery's polarity with a meter before you plug it into the BWM. The connector fits both ways, neither the plug nor the socket is marked, and a reversed battery can damage the BWM.
 
