@@ -30,6 +30,28 @@ inputs.proxmark5.inputs.nixpkgs.follows = "nixpkgs";
 environment.systemPackages = [ inputs.proxmark5.packages.${pkgs.stdenv.hostPlatform.system}.proxmark3-pm5 ];
 ```
 
+## Where the client keeps its files
+
+Upstream's client keeps everything in `~/.proxmark3/` and has no option or environment variable to move it. `proxmark3-pm5` carries a small patch ([`pkgs/proxmark3-pm5-xdg.patch`](pkgs/proxmark3-pm5-xdg.patch)) that follows the [XDG Base Directory Specification](https://specifications.freedesktop.org/basedir-spec/latest/) instead, on Linux and on macOS (not `~/Library`):
+
+| What | Where | Default |
+|---|---|---|
+| `preferences.json` | `$XDG_CONFIG_HOME/proxmark3/` | `~/.config/proxmark3/` |
+| `history.txt`, `logs/log_*.txt` | `$XDG_STATE_HOME/proxmark3/` | `~/.local/state/proxmark3/` |
+| your own `luascripts/`, `lualibs/`, `cmdscripts/`, `pyscripts/`, `dictionaries/`, `resources/` | `$XDG_DATA_HOME/proxmark3/` | `~/.local/share/proxmark3/` |
+
+A variable that is unset, empty or holds a relative path is ignored, and the default applies. Dumps and traces are not in this table: they go to the directories set with `prefs set savepath`, by default your home directory, as before.
+
+**An existing `~/.proxmark3/`** is not touched and nothing is lost:
+
+- On the first start, `preferences.json` and `history.txt` are copied to their new place, once, and only when the new file is missing. The client says so (`Copied ... the old file stays`). The old files stay, so an older client keeps working.
+- User scripts, dictionaries and resources are still found in `~/.proxmark3/`, after the ones in `$XDG_DATA_HOME/proxmark3/`. Move them when you like.
+- Old session logs stay in `~/.proxmark3/logs/`; new ones go to the state directory.
+
+When you no longer need `~/.proxmark3/`, delete it. `history.txt` and the session logs can contain secrets, for example the password of a `pm5 bwm wifi on --pwd ...` command. `pm3 --incognito` writes and copies no history, log or preferences file.
+
+A few of the client's own Lua scripts (`lf_electra`, `lf_ht2_paxton`, `lf_t55xx_fix`, `lf_t55xx_multiwriter`) have `~/.proxmark3/logs/` written into them; the patch does not change that.
+
 ## Flash the PM5
 
 Client and firmware must come from the same build. With the PM5 on USB (on the PM5, the port next to the button) and in boot mode:

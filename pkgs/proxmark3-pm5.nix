@@ -24,6 +24,16 @@
 # Linux it needs BlueZ, linked in below. pm5-ble-bridge stays as the
 # cross-platform fallback.
 #
+# XDG paths (proxmark3-pm5-xdg.patch): the client reads only $HOME and keeps
+# everything in ~/.proxmark3 (PM3_USER_DIRECTORY, compile-time); no option or
+# environment variable moves it (checked at df01f8a, 2026-12-12), so a patch
+# is the only way. The patch moves preferences.json to $XDG_CONFIG_HOME/proxmark3,
+# history.txt and logs/ to $XDG_STATE_HOME/proxmark3, and searches
+# $XDG_DATA_HOME/proxmark3 (then the old ~/.proxmark3) for user luascripts,
+# lualibs, cmdscripts, dictionaries and resources. Preferences and history of
+# an existing ~/.proxmark3 are copied once. It is made against the pinned rev:
+# when `nix build` says a hunk failed after an update, redo it on the new rev.
+#
 # UPDATING: set `rev` to a newer master commit and the date in `version`,
 # src.hash to "", `nix build .#proxmark3-pm5` once and paste the printed
 # hash. Read the CHANGELOG and doc/md/PM5_Start_Here first: a bootrom
@@ -52,6 +62,8 @@
       rev = "df01f8a9c6a8463dc9a55e427e8ad2613029dfd8";
       hash = "sha256-YupzmjwTrkotaLyTae0HrYNGkU2anXRmijxPo7JyBGM=";
     };
+
+    patches = (old.patches or [ ]) ++ [ ./proxmark3-pm5-xdg.patch ];
 
     buildInputs = old.buildInputs ++ lib.optional stdenv.hostPlatform.isLinux bluez;
 
