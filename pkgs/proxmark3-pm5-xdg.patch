@@ -1,6 +1,66 @@
+diff --git a/client/luascripts/lf_electra.lua b/client/luascripts/lf_electra.lua
+--- a/client/luascripts/lf_electra.lua
++++ b/client/luascripts/lf_electra.lua
+@@ -49,8 +49,8 @@ arguments = [[
+     ]]
+ --------------------------------------Path to logs files
+ local DEBUG = false
+-local dir = os.getenv('HOME')..'/.proxmark3/logs/'
+-local LAST_ID = os.getenv('HOME')..'/.proxmark3/logs/last_id.txt'
++local dir = core.sd()..'logs/'
++local LAST_ID = dir..'last_id.txt'
+ local ID_STATUS = (io.popen('dir /a-d /o-d /tw /b/s "'..dir..'" 2>nul:'):read("*a"):match"%C+")
+ if not ID_STATUS then
+    error"No files in this directory"
+diff --git a/client/luascripts/lf_ht2_paxton.lua b/client/luascripts/lf_ht2_paxton.lua
+--- a/client/luascripts/lf_ht2_paxton.lua
++++ b/client/luascripts/lf_ht2_paxton.lua
+@@ -3,7 +3,7 @@ local utils = require('utils')
+ local ac = require('ansicolors')
+ local os = require('os')
+ local dash = string.rep('--', 32)
+-local dir = os.getenv('HOME') .. '/.proxmark3/logs/'
++local dir = core.sd() .. 'logs/'
+ local logfilecmd
+ 
+ --Determine platform for logfile handling (Windows vs Unix/Linux)
+@@ -284,7 +284,7 @@ local function log_result(blocks, em410_id, name)
+         log_file:write(string.format('EM4102 ID: %s\n', em410_id or "nil"))
+         log_file:write('--------------------------\n')
+         log_file:close()
+-        print('  Log saved as: pm3/.proxmark3/logs/' ..ac.yellow..' Paxton_log.txt'..ac.reset)
++        print('  Log saved as: '..ac.yellow..log_file_path..ac.reset)
+     else
+         print("  Failed to open log file for writing.")
+     end
+diff --git a/client/luascripts/lf_t55xx_fix.lua b/client/luascripts/lf_t55xx_fix.lua
+--- a/client/luascripts/lf_t55xx_fix.lua
++++ b/client/luascripts/lf_t55xx_fix.lua
+@@ -3,7 +3,7 @@ local utils = require('utils')
+ local ac = require('ansicolors')
+ local os = require('os')
+ local dash = string.rep('--', 32)
+-local dir = os.getenv('HOME') .. '/.proxmark3/logs/'
++local dir = core.sd() .. 'logs/'
+ local logfile = (io.popen('dir /a-d /o-d /tw /b/s "' .. dir .. '" 2>nul:'):read("*a"):match("%C+"))
+ local pm3 = require('pm3')
+ local command = core.console
+diff --git a/client/luascripts/lf_t55xx_multiwriter.lua b/client/luascripts/lf_t55xx_multiwriter.lua
+--- a/client/luascripts/lf_t55xx_multiwriter.lua
++++ b/client/luascripts/lf_t55xx_multiwriter.lua
+@@ -3,7 +3,7 @@ local utils = require('utils')
+ local ac = require('ansicolors')
+ local os = require('os')
+ local dash = string.rep('--', 32)
+-local dir = os.getenv('HOME') .. '/.proxmark3/logs/'
++local dir = core.sd() .. 'logs/'
+ local logfile = (io.popen('dir /a-d /o-d /tw /b/s "' .. dir .. '" 2>nul:'):read("*a"):match("%C+"))
+ local command = core.console
+ local pm3 = require('pm3')
+diff --git a/client/src/cmdscript.c b/client/src/cmdscript.c
 --- a/client/src/cmdscript.c
 +++ b/client/src/cmdscript.c
-@@ -246,12 +246,10 @@
+@@ -246,12 +246,10 @@ static void set_python_paths(void) {
          set_python_path(scripts_path);
      }
  
@@ -17,9 +77,10 @@
          strcat(scripts_path, PYTHON_SCRIPTS_SUBDIR);
          // strcat(scripts_path, PYTHON_LIBRARIES_WILDCARD);
          set_python_path(scripts_path);
+diff --git a/client/src/fileutils.c b/client/src/fileutils.c
 --- a/client/src/fileutils.c
 +++ b/client/src/fileutils.c
-@@ -4894,12 +4894,10 @@
+@@ -4894,12 +4894,10 @@ int searchAndList(const char *pm3dir, const char *ext) {
          strcat(script_directory_path, pm3dir);
          filelist(script_directory_path, ext, false, true, 0, 0);
      }
@@ -36,7 +97,7 @@
          strcat(script_directory_path, pm3dir);
          filelist(script_directory_path, ext, false, false, 0, 0);
      }
-@@ -4981,17 +4979,15 @@
+@@ -4981,17 +4979,15 @@ static int searchFinalFile(char **foundpath, const char *pm3dir, const char *sea
          }
      }
  
@@ -59,9 +120,10 @@
          strcat(path, pm3dir);
          strcat(path, filename);
  
+diff --git a/client/src/pm3line_vocabulary.c b/client/src/pm3line_vocabulary.c
 --- a/client/src/pm3line_vocabulary.c
 +++ b/client/src/pm3line_vocabulary.c
-@@ -156,7 +156,6 @@
+@@ -156,7 +156,6 @@ static void vocab_add_scripts_dir(const char *dir, const char *rel, const char *
  static void vocab_add_scripts(const char *pm3dir, const char *ext, const vocabulary_t *script_run) {
  
      const char *exec_path = get_my_executable_directory();
@@ -69,7 +131,7 @@
  
      if (exec_path != NULL) {
          char path[VOCAB_MAX_PATH] = {0};
-@@ -166,9 +165,9 @@
+@@ -166,9 +165,9 @@ static void vocab_add_scripts(const char *pm3dir, const char *ext, const vocabul
          }
      }
  
@@ -81,6 +143,7 @@
          if (n > 0 && (size_t)n < sizeof(path)) {
              vocab_add_scripts_dir(path, "", ext, script_run);
          }
+diff --git a/client/src/preferences.c b/client/src/preferences.c
 --- a/client/src/preferences.c
 +++ b/client/src/preferences.c
 @@ -39,10 +39,10 @@
@@ -96,7 +159,7 @@
          return path;
      else
          return str_dup(preferencesFilename);
-@@ -178,8 +178,11 @@
+@@ -178,8 +178,11 @@ int preferences_load(void) {
      uint8_t dummyData = 0x00;
      size_t dummyDL = 0x00;
  
@@ -109,7 +172,7 @@
      if (fileExists(fn)) {
          if (loadFileJSON(fn, &dummyData, sizeof(dummyData), &dummyDL, &preferences_load_callback) == PM3_SUCCESS) {
              g_session.preferences_loaded = true;
-@@ -201,7 +204,7 @@
+@@ -201,7 +204,7 @@ int preferences_save(void) {
      }
      PrintAndLogEx(DEBUG, "Saving preferences...");
  
@@ -118,7 +181,7 @@
      int fn_len = strlen(fn) + 5; // .bak\0
  
      char *backupFilename = (char *)calloc(fn_len, sizeof(uint8_t));
-@@ -1703,7 +1706,7 @@
+@@ -1703,7 +1706,7 @@ static int CmdPrefShow(const char *Cmd) {
          return PM3_SUCCESS;
      }
      if (g_session.preferences_loaded) {
@@ -127,9 +190,10 @@
          PrintAndLogEx(NORMAL, "");
          PrintAndLogEx(INFO, "Using "_YELLOW_("%s"), fn);
          free(fn);
+diff --git a/client/src/proxmark3.c b/client/src/proxmark3.c
 --- a/client/src/proxmark3.c
 +++ b/client/src/proxmark3.c
-@@ -512,7 +512,8 @@
+@@ -512,7 +512,8 @@ main_loop(const char *script_cmds_file, char *script_cmd, bool stayInCommandLoop
      if (g_session.incognito) {
          PrintAndLogEx(INFO, "No history will be recorded");
      } else {
@@ -139,7 +203,7 @@
              g_session.history_path = NULL;
              PrintAndLogEx(ERR, "No history will be recorded");
          } else {
-@@ -820,6 +821,65 @@
+@@ -820,6 +821,65 @@ static void set_my_user_directory(void) {
      }
  }
  
@@ -205,7 +269,7 @@
  #ifndef LIBPM3
  static void show_help(bool showFullHelp, char *exec_name) {
  
-@@ -1326,6 +1386,7 @@
+@@ -1326,6 +1386,7 @@ void pm3_init(void) {
      // set global variables soon enough to get the log path
      set_my_executable_path();
      set_my_user_directory();
@@ -213,9 +277,10 @@
  }
  
  #ifndef LIBPM3
+diff --git a/client/src/proxmark3.h b/client/src/proxmark3.h
 --- a/client/src/proxmark3.h
 +++ b/client/src/proxmark3.h
-@@ -64,6 +64,11 @@
+@@ -64,6 +64,11 @@ int flash_pm3(char *serial_port_name, uint8_t num_files, const char *filenames[]
  const char *get_my_executable_path(void);
  const char *get_my_executable_directory(void);
  const char *get_my_user_directory(void);
@@ -227,9 +292,30 @@
  void pm3_init(void);
  void main_loop(const char *script_cmds_file, char *script_cmd, bool stayInCommandLoop);
  
+diff --git a/client/src/scripting.c b/client/src/scripting.c
 --- a/client/src/scripting.c
 +++ b/client/src/scripting.c
-@@ -1463,20 +1463,17 @@
+@@ -1311,6 +1311,11 @@ static int l_ud(lua_State *L) {
+     lua_pushstring(L, ud);
+     return 1;
+ }
++static int l_sd(lua_State *L) {
++    const char *sd = get_my_state_directory();
++    lua_pushstring(L, sd);
++    return 1;
++}
+ static int l_ewd(lua_State *L) {
+     const char *ewd = get_my_executable_directory();
+     lua_pushstring(L, ewd);
+@@ -1423,6 +1428,7 @@ int set_pm3_libraries(lua_State *L) {
+         {"cwd",                         l_cwd},
+         {"ewd",                         l_ewd},
+         {"ud",                          l_ud},
++        {"sd",                          l_sd},
+         {"rem",                         l_remark},
+         {"em4x05_read",                 l_em4x05_read},
+         {"em4x50_read",                 l_em4x50_read},
+@@ -1463,20 +1469,17 @@ int set_pm3_libraries(lua_State *L) {
          strcat(libraries_path, LUA_LIBRARIES_WILDCARD);
          setLuaPath(L, libraries_path);
      }
@@ -257,6 +343,7 @@
          strcat(libraries_path, LUA_LIBRARIES_SUBDIR);
          strcat(libraries_path, LUA_LIBRARIES_WILDCARD);
          setLuaPath(L, libraries_path);
+diff --git a/client/src/ui.c b/client/src/ui.c
 --- a/client/src/ui.c
 +++ b/client/src/ui.c
 @@ -43,6 +43,8 @@
@@ -268,7 +355,7 @@
  #include "emojis.h"
  #include "emojis_alt.h"
  session_arg_t g_session;
-@@ -71,19 +73,46 @@
+@@ -71,19 +73,46 @@ static void fPrintAndLog(FILE *stream, const char *fmt, ...);
  #endif
  
  
@@ -318,7 +405,7 @@
      char *path = calloc(pathlen, sizeof(char));
      if (path == NULL) {
          PrintAndLogEx(WARNING, "Failed to allocate memory");
-@@ -91,7 +120,6 @@
+@@ -91,7 +120,6 @@ int searchHomeFilePath(char **foundpath, const char *subdir, const char *filenam
      }
  
      strcpy(path, user_path);
@@ -326,7 +413,7 @@
      int result;
  
  #ifdef _WIN32
-@@ -111,7 +139,7 @@
+@@ -111,7 +139,7 @@ int searchHomeFilePath(char **foundpath, const char *subdir, const char *filenam
  
      if ((result != 0) && create_home) {
  
@@ -335,7 +422,7 @@
              fprintf(stderr, "Could not create user directory %s\n", path);
              free(path);
              return PM3_EFILE;
-@@ -172,6 +200,72 @@
+@@ -172,6 +200,72 @@ int searchHomeFilePath(char **foundpath, const char *subdir, const char *filenam
      return PM3_SUCCESS;
  }
  
@@ -408,7 +495,7 @@
  void free_grabber(void) {
      free(g_grabbed_output.ptr);
      g_grabbed_output.ptr = NULL;
-@@ -436,7 +530,7 @@
+@@ -436,7 +530,7 @@ static void fPrintAndLog(FILE *stream, const char *fmt, ...) {
          timenow = gmtime(&now);
          strftime(filename, sizeof(filename), PROXLOG, timenow);
  
@@ -417,9 +504,10 @@
  
              printf(_YELLOW_("[-]") " Logging disabled!\n");
              my_logfile_path = NULL;
+diff --git a/client/src/ui.h b/client/src/ui.h
 --- a/client/src/ui.h
 +++ b/client/src/ui.h
-@@ -99,7 +99,14 @@
+@@ -99,7 +99,14 @@ void memcpy_filter_rlmarkers(void *dest, const void *src, size_t n);
  void memcpy_filter_emoji(void *dest, size_t dest_size, const void *src, size_t n, emojiMode_t mode);
  void free_grabber(void);
  
